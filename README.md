@@ -115,3 +115,5 @@ fc-kolhan-webapp/
 - Add a content approval and publishing workflow.
 - Complete accessibility, cross-browser and performance testing.
 - Plan and verify a production deployment only when hosting, domains, secrets and operational requirements are ready.
+# fc-kolhan
+FC Kolhan Football Club Website and Management System
