@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      POSTGRES_DB: fc_kolhan
+      POSTGRES_USER: fc_kolhan
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - fc_kolhan_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fc_kolhan -d fc_kolhan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  fc_kolhan_postgres:

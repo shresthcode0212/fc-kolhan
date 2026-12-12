@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: fc-kolhan-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fc-kolhan-postgres
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APPLICATION_DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: fc-kolhan-postgres
+    plan: basic-256mb
+    databaseName: fc_kolhan
+    user: fc_kolhan
