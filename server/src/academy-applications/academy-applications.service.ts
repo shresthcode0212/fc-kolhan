@@ -1,8 +1,9 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { AcademyApplicationStatus } from "@prisma/client";
+import { AcademyApplicationStatus, NotificationApplicationType } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma.service.js";
 import { ApplicationDataCipher } from "./application-data-cipher.service.js";
+import { NotificationOutboxService } from "../notifications/notification-outbox.service.js";
 import type { AcademyApplicationData, AcademyApplicationUpdate } from "./academy-applications.schema.js";
 import type { ApplicationDocumentUpload } from "./application-documents.js";
 
@@ -18,7 +19,8 @@ const documentMetadataSelect = {
 export class AcademyApplicationsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ApplicationDataCipher) private readonly cipher: ApplicationDataCipher
+    @Inject(ApplicationDataCipher) private readonly cipher: ApplicationDataCipher,
+    @Inject(NotificationOutboxService) private readonly notifications: NotificationOutboxService
   ) {}
 
   async submit(data: AcademyApplicationData, documents: ApplicationDocumentUpload[]) {
@@ -56,18 +58,51 @@ export class AcademyApplicationsService {
   }
 
   async update(id: string, updates: AcademyApplicationUpdate, verifiedBy: string) {
-    const existing = await this.prisma.academyApplication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("Academy application not found.");
+    return this.prisma.$transaction(async (transaction) => {
+      const existing = await transaction.academyApplication.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException("Academy application not found.");
 
-    const updated = await this.prisma.academyApplication.update({
-      where: { id },
-      data: {
-        ...updates,
-        ...(updates.status ? { verifiedBy } : {})
-      },
-      include: { documents: { select: documentMetadataSelect } }
+      if (
+        updates.status === AcademyApplicationStatus.APPROVED &&
+        existing.status === AcademyApplicationStatus.PENDING
+      ) {
+        const result = await transaction.academyApplication.updateMany({
+          where: { id, status: AcademyApplicationStatus.PENDING },
+          data: { ...updates, verifiedBy }
+        });
+
+        if (result.count === 1) {
+          const applicant = this.cipher.decrypt<AcademyApplicationData>(existing.encryptedData);
+
+          await this.notifications.enqueueApproval(transaction, {
+            applicationType: NotificationApplicationType.ACADEMY,
+            applicationId: existing.id,
+            registrationNumber: existing.registrationNumber,
+            email: applicant.email,
+            mobile: applicant.playerMobile || ""
+          });
+        }
+
+        const updated = await transaction.academyApplication.findUnique({
+          where: { id },
+          include: { documents: { select: documentMetadataSelect } }
+        });
+
+        if (!updated) throw new NotFoundException("Academy application not found.");
+        return this.deserialize(updated);
+      }
+
+      const updated = await transaction.academyApplication.update({
+        where: { id },
+        data: {
+          ...updates,
+          ...(updates.status ? { verifiedBy } : {})
+        },
+        include: { documents: { select: documentMetadataSelect } }
+      });
+
+      return this.deserialize(updated);
     });
-    return this.deserialize(updated);
   }
 
   async getDocument(applicationId: string, documentId: string) {

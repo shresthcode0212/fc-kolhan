@@ -1,8 +1,9 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { AcademyApplicationStatus } from "@prisma/client";
+import { AcademyApplicationStatus, NotificationApplicationType } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma.service.js";
 import { ApplicationDataCipher } from "../academy-applications/application-data-cipher.service.js";
+import { NotificationOutboxService } from "../notifications/notification-outbox.service.js";
 import type { CoachApplicationData, CoachApplicationUpdate } from "./coach-applications.schema.js";
 
 interface CoachApplicationDocumentUpload {
@@ -24,7 +25,8 @@ const documentMetadataSelect = {
 export class CoachApplicationsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ApplicationDataCipher) private readonly cipher: ApplicationDataCipher
+    @Inject(ApplicationDataCipher) private readonly cipher: ApplicationDataCipher,
+    @Inject(NotificationOutboxService) private readonly notifications: NotificationOutboxService
   ) {}
 
   async submit(data: CoachApplicationData, documents: CoachApplicationDocumentUpload[]) {
@@ -62,18 +64,51 @@ export class CoachApplicationsService {
   }
 
   async update(id: string, updates: CoachApplicationUpdate, verifiedBy: string) {
-    const existing = await this.prisma.coachApplication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("Coach application not found.");
+    return this.prisma.$transaction(async (transaction) => {
+      const existing = await transaction.coachApplication.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException("Coach application not found.");
 
-    const updated = await this.prisma.coachApplication.update({
-      where: { id },
-      data: {
-        ...updates,
-        ...(updates.status ? { verifiedBy } : {})
-      },
-      include: { documents: { select: documentMetadataSelect } }
+      if (
+        updates.status === AcademyApplicationStatus.APPROVED &&
+        existing.status === AcademyApplicationStatus.PENDING
+      ) {
+        const result = await transaction.coachApplication.updateMany({
+          where: { id, status: AcademyApplicationStatus.PENDING },
+          data: { ...updates, verifiedBy }
+        });
+
+        if (result.count === 1) {
+          const applicant = this.cipher.decrypt<CoachApplicationData>(existing.encryptedData);
+
+          await this.notifications.enqueueApproval(transaction, {
+            applicationType: NotificationApplicationType.COACH,
+            applicationId: existing.id,
+            registrationNumber: existing.registrationNumber,
+            email: applicant.emailAddress,
+            mobile: applicant.mobileNumber
+          });
+        }
+
+        const updated = await transaction.coachApplication.findUnique({
+          where: { id },
+          include: { documents: { select: documentMetadataSelect } }
+        });
+
+        if (!updated) throw new NotFoundException("Coach application not found.");
+        return this.deserialize(updated);
+      }
+
+      const updated = await transaction.coachApplication.update({
+        where: { id },
+        data: {
+          ...updates,
+          ...(updates.status ? { verifiedBy } : {})
+        },
+        include: { documents: { select: documentMetadataSelect } }
+      });
+
+      return this.deserialize(updated);
     });
-    return this.deserialize(updated);
   }
 
   async getDocument(applicationId: string, documentId: string) {

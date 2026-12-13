@@ -6,8 +6,12 @@ import { PrismaClient, UserRole } from "@prisma/client";
 import { hashPassword } from "../dist/src/auth/password.js";
 import { academyApplicationSchema } from "../dist/src/academy-applications/academy-applications.schema.js";
 import { coachApplicationSchema } from "../dist/src/coach-applications/coach-applications.schema.js";
+import { ApplicationDataCipher } from "../dist/src/academy-applications/application-data-cipher.service.js";
 
 dotenv.config();
+
+const notificationCipher = new ApplicationDataCipher();
+notificationCipher.onModuleInit();
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL must be configured.");
@@ -509,6 +513,61 @@ try {
   assert.equal(reviewedApplication.status, "APPROVED");
   assert.equal(reviewedApplication.coachAssigned, "Smoke Coach");
 
+  const academyNotifications = await prisma.notificationOutbox.findMany({
+    where: {
+      applicationType: "ACADEMY",
+      applicationId: storedApplication.id
+    }
+  });
+  assert.equal(academyNotifications.length, 3, "Academy approval must create exactly three notification records.");
+
+  const academyByChannel = Object.fromEntries(
+    academyNotifications.map((notification) => [notification.channel, notification])
+  );
+
+  assert.equal(academyByChannel.EMAIL.status, "PENDING");
+  assert.ok(academyByChannel.EMAIL.recipientEncrypted);
+  assert.deepEqual(
+    notificationCipher.decrypt(academyByChannel.EMAIL.recipientEncrypted),
+    {
+      recipient: applicationData.email,
+      registrationNumber: applicationRegistrationNumber
+    },
+    "Academy email notification must use the application's email field."
+  );
+
+  assert.equal(academyByChannel.SMS.status, "SKIPPED");
+  assert.equal(academyByChannel.WHATSAPP.status, "SKIPPED");
+  assert.equal(academyByChannel.SMS.recipientEncrypted, null);
+  assert.equal(academyByChannel.WHATSAPP.recipientEncrypted, null);
+  assert.ok(
+    !academyNotifications.some((notification) =>
+      notification.recipientEncrypted?.includes(applicationData.guardianMobile)
+    ),
+    "Academy notifications must never fall back to guardianMobile."
+  );
+
+  const repeatedAcademyApproval = await fetch(
+    `${apiUrl}/api/academy-applications/${storedApplication.id}`,
+    {
+      method: "PATCH",
+      headers: applicationHeaders,
+      body: JSON.stringify({
+        status: "APPROVED",
+        playerId: "test-player-id",
+        coachAssigned: "Smoke Coach"
+      })
+    }
+  );
+  assert.equal(repeatedAcademyApproval.status, 200);
+  const academyNotificationCountAfterRepeat = await prisma.notificationOutbox.count({
+    where: {
+      applicationType: "ACADEMY",
+      applicationId: storedApplication.id
+    }
+  });
+  assert.equal(academyNotificationCountAfterRepeat, 3, "Repeated academy approval must not create duplicate notifications.");
+
   const coachApplicationData = {
     firstName: coachApplicantFirstName,
     middleName: "",
@@ -743,6 +802,69 @@ try {
   assert.equal(reviewedCoachApplication.status, "APPROVED");
   assert.equal(reviewedCoachApplication.remarks, "Smoke test review");
 
+  const coachNotifications = await prisma.notificationOutbox.findMany({
+    where: {
+      applicationType: "COACH",
+      applicationId: storedCoachApplication.id
+    }
+  });
+  assert.equal(coachNotifications.length, 3, "Coach approval must create exactly three notification records.");
+
+  const coachByChannel = Object.fromEntries(
+    coachNotifications.map((notification) => [notification.channel, notification])
+  );
+
+  for (const channel of ["EMAIL", "SMS", "WHATSAPP"]) {
+    assert.equal(coachByChannel[channel].status, "PENDING");
+    assert.ok(coachByChannel[channel].recipientEncrypted);
+  }
+
+  assert.deepEqual(
+    notificationCipher.decrypt(coachByChannel.EMAIL.recipientEncrypted),
+    {
+      recipient: coachApplicationData.emailAddress,
+      registrationNumber: coachApplicationRegistrationNumber
+    },
+    "Coach email notification must use emailAddress."
+  );
+
+  for (const channel of ["SMS", "WHATSAPP"]) {
+    assert.deepEqual(
+      notificationCipher.decrypt(coachByChannel[channel].recipientEncrypted),
+      {
+        recipient: coachApplicationData.mobileNumber,
+        registrationNumber: coachApplicationRegistrationNumber
+      },
+      `Coach ${channel} notification must use mobileNumber.`
+    );
+  }
+
+  assert.ok(
+    coachNotifications.every((notification) =>
+      !notification.recipientEncrypted.includes(coachApplicationData.emailAddress) &&
+      !notification.recipientEncrypted.includes(coachApplicationData.mobileNumber)
+    ),
+    "Coach notification recipient details must be encrypted at rest."
+  );
+
+  const repeatedCoachApproval = await fetch(
+    `${apiUrl}/api/coach-applications/${storedCoachApplication.id}`,
+    {
+      method: "PATCH",
+      headers: applicationHeaders,
+      body: JSON.stringify({ status: "APPROVED", remarks: "Smoke test review" })
+    }
+  );
+  assert.equal(repeatedCoachApproval.status, 200);
+
+  const coachNotificationCountAfterRepeat = await prisma.notificationOutbox.count({
+    where: {
+      applicationType: "COACH",
+      applicationId: storedCoachApplication.id
+    }
+  });
+  assert.equal(coachNotificationCountAfterRepeat, 3, "Repeated coach approval must not create duplicate notifications.");
+
   const logoutResponse = await fetch(`${apiUrl}/api/auth/logout`, {
     method: "POST",
     headers: {
@@ -755,7 +877,7 @@ try {
   const afterLogout = await fetch(`${apiUrl}/api/auth/me`, { headers: { Cookie: cookie } });
   assert.equal(afterLogout.status, 401);
 
-  console.info("API smoke tests passed: sessions, CSRF, roles, public rosters, encrypted applications and protected encrypted coach document uploads.");
+  console.info("API smoke tests passed: authentication, applications, encrypted documents, approval notification routing, encrypted recipients and duplicate prevention.");
 } finally {
   try {
     const testUsers = await prisma.user.findMany({
@@ -770,6 +892,17 @@ try {
     where: { registrationNumber: { in: [coachApplicationRegistrationNumber, coachDocumentApplicationRegistrationNumber].filter(Boolean) } },
     select: { id: true }
   });
+  const notificationApplicationIds = [
+    academyApplication?.id,
+    ...coachApplications.map(({ id }) => id)
+  ].filter((id) => typeof id === "string");
+
+  if (notificationApplicationIds.length) {
+    await prisma.notificationOutbox.deleteMany({
+      where: { applicationId: { in: notificationApplicationIds } }
+    });
+  }
+
   const auditActorIds = testUsers.map(({ id }) => id);
   const auditEntityIds = [
     ...auditActorIds,

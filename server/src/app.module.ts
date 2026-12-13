@@ -18,9 +18,10 @@ import { PermissionsGuard } from "./auth/permissions.guard.js";
 import { SessionPoolService } from "./session-pool.service.js";
 import { StaffController } from "./staff/staff.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
+import { NotificationOutboxService } from "./notifications/notification-outbox.service.js";
 
 @Module({
   controllers: [AuthController, StaffController, DashboardController, HealthController, PlayersController, TeamsController, PublicTeamsController, AcademyApplicationsController, CoachApplicationsController],
-  providers: [PrismaService, AuthService, AuthGuard, RolesGuard, PermissionsGuard, PasswordChangeGuard, SessionPoolService, AcademyApplicationsService, CoachApplicationsService, ApplicationDataCipher]
+  providers: [PrismaService, AuthService, AuthGuard, RolesGuard, PermissionsGuard, PasswordChangeGuard, SessionPoolService, AcademyApplicationsService, CoachApplicationsService, ApplicationDataCipher, NotificationOutboxService]
 })
 export class AppModule {}

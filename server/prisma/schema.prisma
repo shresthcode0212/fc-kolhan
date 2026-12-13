@@ -156,3 +156,43 @@ model CoachApplicationDocument {
   @@index([applicationId])
   @@map("coach_application_documents")
 }
+
+enum NotificationApplicationType {
+  ACADEMY
+  COACH
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model NotificationOutbox {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  applicationType    NotificationApplicationType @map("application_type")
+  applicationId      String                     @map("application_id") @db.Uuid
+  registrationNumber String                     @map("registration_number") @db.VarChar(32)
+  channel            NotificationChannel
+  recipientEncrypted String?                    @map("recipient_encrypted") @db.Text
+  status             NotificationStatus         @default(PENDING)
+  attempts           Int                        @default(0)
+  nextAttemptAt      DateTime                   @default(now()) @map("next_attempt_at")
+  lockedUntil        DateTime?                  @map("locked_until")
+  lastError          String?                    @map("last_error") @db.VarChar(1000)
+  sentAt             DateTime?                  @map("sent_at")
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+
+  @@unique([applicationType, applicationId, channel])
+  @@index([status, nextAttemptAt])
+  @@map("notification_outbox")
+}
