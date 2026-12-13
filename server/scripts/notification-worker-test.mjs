@@ -15,7 +15,7 @@ const prisma = new PrismaClient({
 });
 
 const worker = new NotificationOutboxWorker(prisma);
-const testIds = Array.from({ length: 5 }, () => randomUUID());
+const testIds = Array.from({ length: 6 }, () => randomUUID());
 const applicationIds = testIds.map(() => randomUUID());
 const createdJobIds = [];
 
@@ -137,7 +137,58 @@ try {
 
   console.log("PASS: exhausted pending job was marked FAILED and not claimed.");
 
-  console.log("ALL FIVE NOTIFICATION WORKER TESTS PASSED.");
+  console.log("===== TEST 6: STALE LEASE TOKEN PROTECTION =====");
+
+  const staleJob = await createJob(5, {
+    status: "PROCESSING",
+    attempts: 1,
+    lockedUntil: new Date(Date.now() - 60000)
+  });
+
+  // Worker A's lease is expired. Worker B reclaims the same job.
+  const workerA = await worker["claimBatch"](createdJobIds);
+  const oldLease = workerA.find((job) => job.id === staleJob.id);
+
+  assert.ok(oldLease, "Worker A should claim the expired job.");
+
+  await prisma.notificationOutbox.update({
+    where: { id: staleJob.id },
+    data: {
+      lockedUntil: new Date(Date.now() - 60000)
+    }
+  });
+
+  const workerB = await worker["claimBatch"](createdJobIds);
+  const newLease = workerB.find((job) => job.id === staleJob.id);
+
+  assert.ok(newLease, "Worker B should reclaim the expired job.");
+  assert.notEqual(newLease.leaseToken, oldLease.leaseToken);
+
+  // Worker A tries to release using its stale token.
+  await worker["releaseDryRunJobs"]([oldLease]);
+
+  const afterStaleRelease = await prisma.notificationOutbox.findUnique({
+    where: { id: staleJob.id }
+  });
+
+  assert.equal(afterStaleRelease.status, "PROCESSING");
+  assert.equal(afterStaleRelease.leaseToken, newLease.leaseToken);
+  assert.ok(afterStaleRelease.lockedUntil > new Date());
+
+  // Worker B still owns the lease and can release it.
+  await worker["releaseDryRunJobs"]([newLease]);
+
+  const afterValidRelease = await prisma.notificationOutbox.findUnique({
+    where: { id: staleJob.id }
+  });
+
+  assert.equal(afterValidRelease.status, "PENDING");
+  assert.equal(afterValidRelease.leaseToken, null);
+  assert.equal(afterValidRelease.lockedUntil, null);
+
+  console.log("PASS: stale worker could not modify a reclaimed job.");
+  console.log("PASS: current lease owner successfully released the job.");
+  console.log("ALL SIX NOTIFICATION WORKER TESTS PASSED.");
 } finally {
   await prisma.notificationOutbox.deleteMany({
     where: { id: { in: createdJobIds } }

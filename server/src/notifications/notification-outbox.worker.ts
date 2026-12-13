@@ -13,6 +13,7 @@ interface ClaimedNotification {
   registrationNumber: string;
   recipientEncrypted: string | null;
   attempts: number;
+  leaseToken: string;
 }
 
 @Injectable()
@@ -129,6 +130,7 @@ export class NotificationOutboxWorker
         SET
           status = 'FAILED'::"NotificationStatus",
           locked_until = NULL,
+          lease_token = NULL,
           last_error = 'Maximum processing attempts exceeded',
           updated_at = NOW()
         WHERE
@@ -173,6 +175,7 @@ export class NotificationOutboxWorker
           status = 'PROCESSING'::"NotificationStatus",
           locked_until = NOW() +
             (${this.lockSeconds} * INTERVAL '1 second'),
+          lease_token = gen_random_uuid(),
           updated_at = NOW()
         FROM candidates
         WHERE jobs.id = candidates.id
@@ -181,7 +184,8 @@ export class NotificationOutboxWorker
           jobs.channel,
           jobs.registration_number AS "registrationNumber",
           jobs.recipient_encrypted AS "recipientEncrypted",
-          jobs.attempts
+          jobs.attempts,
+          jobs.lease_token AS "leaseToken"
       `;
     });
   }
@@ -193,17 +197,21 @@ export class NotificationOutboxWorker
       Date.now() + this.pollIntervalMs
     );
 
-    await this.prisma.notificationOutbox.updateMany({
-      where: {
-        id: { in: jobs.map((job) => job.id) },
-        status: "PROCESSING"
-      },
-      data: {
-        status: "PENDING",
-        lockedUntil: null,
-        nextAttemptAt
-      }
-    });
+    await Promise.all(jobs.map((job) =>
+      this.prisma.notificationOutbox.updateMany({
+        where: {
+          id: job.id,
+          status: "PROCESSING",
+          leaseToken: job.leaseToken
+        },
+        data: {
+          status: "PENDING",
+          lockedUntil: null,
+          leaseToken: null,
+          nextAttemptAt
+        }
+      })
+    ));
 
     // Never log recipients, encrypted payloads or applicant details.
     this.logger.log(
