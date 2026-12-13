@@ -13,7 +13,9 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "node dist/prisma/seed.js",
     "test:smoke": "node scripts/smoke-test.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:notification-worker": "node scripts/notification-worker-test.mjs",
+    "test:notification-worker-shutdown": "node scripts/notification-worker-shutdown-test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
