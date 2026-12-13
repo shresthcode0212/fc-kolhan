@@ -49,103 +49,218 @@ function Crest({ small = false }) {
   return <img className={`crest ${small ? "crest-small" : ""}`} src="/fc-kolhan-crest.png" alt="" aria-hidden="true" />;
 }
 
-function Brand({ light = false }) {
-  return (
-    <div className={`brand ${light ? "brand-light" : ""}`}>
+function Brand({ light = false, homeLink = false }) {
+  const content = (
+    <>
       <Crest small />
       <div>
         <div className="brand-name">FC KOLHAN</div>
         <div className="brand-sub">FOOTBALL CLUB · EST. 2024</div>
       </div>
+    </>
+  );
+
+  const className = `brand ${light ? "brand-light" : ""}`;
+
+  return homeLink ? (
+    <Link to="/" className={className} aria-label="FC Kolhan Home">
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>
+      {content}
     </div>
   );
 }
 
 function PublicHeader() {
   const [open, setOpen] = useState(false);
+  const [academyOpen, setAcademyOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const queryClient = useQueryClient();
+
   const authQuery = useQuery<AuthUser | null>({
     queryKey: authQueryKey,
     queryFn: getCurrentUser,
     retry: false,
     staleTime: 60_000
   });
+
   const logoutMutation = useMutation({
     mutationFn: () => apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" }),
     onSuccess: () => queryClient.clear(),
-    onError: () => setProfileOpen(true)
+    onError: () => {
+      setProfileOpen(true);
+      setOpen(true);
+    }
   });
+
   const user = authQuery.data;
+
+  const profileInitials = user
+    ? (user.displayName?.trim()
+        ? user.displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("")
+        : user.email[0]
+      ).toUpperCase()
+    : "";
+
+  const closeMobileMenu = () => {
+    setOpen(false);
+    setAcademyOpen(false);
+  };
+
+  const accountDetails = user && (
+    <div className="public-menu-account">
+      <strong>{user.displayName || user.email}</strong>
+      <span>{user.email}</span>
+      {user.designation && <span>{user.designation}</span>}
+      <small>{user.role === "PUBLIC" ? "Public account" : `${user.role.toLowerCase()} account`} · Signed in</small>
+      {logoutMutation.isError && (
+        <span className="public-menu-error" role="alert">{logoutMutation.error.message}</span>
+      )}
+    </div>
+  );
+
+  const academyLinks = (
+    <>
+      <Link to="/academy/apply" onClick={closeMobileMenu}>Be a player</Link>
+      <Link to="/academy/coach-apply" onClick={closeMobileMenu}>Be a coach</Link>
+    </>
+  );
 
   return (
     <header className="public-header">
-      <Brand />
+      <Brand homeLink />
+
       <nav className={`public-nav ${open ? "nav-open" : ""}`}>
+               {/* Mobile account details */}
+<div className="public-mobile-account">
+  {user ? (
+    accountDetails
+  ) : (
+    <Link to="/login" className="public-mobile-signin" onClick={closeMobileMenu}>
+      Sign in
+    </Link>
+  )}
+</div>
         {navItems.map((item, i) => item === "Academy" ? (
-          <div className="nav-dropdown" key={item}>
-            <Link to={publicRoutes[i]}>
-              {item}<ChevronDown size={12} />
-            </Link>
+          <div className={`nav-dropdown ${academyOpen ? "academy-open" : ""}`} key={item}>
+            <div className="nav-dropdown-trigger">
+              <Link to="/academy" onClick={closeMobileMenu}>Academy</Link>
+              <button
+                type="button"
+                className="nav-dropdown-toggle"
+                aria-label="Toggle Academy submenu"
+                aria-expanded={academyOpen}
+                onClick={() => setAcademyOpen(current => !current)}
+              >
+                <ChevronDown size={13} />
+              </button>
+            </div>
             <div className="nav-dropdown-menu" aria-label="Academy options">
-              <Link to="/academy/apply" onClick={() => setOpen(false)}>Be a player</Link>
-              <Link to="/academy/coach-apply" onClick={() => setOpen(false)}>Be a coach</Link>
+              {academyLinks}
             </div>
           </div>
         ) : (
-          <Link key={item} to={publicRoutes[i]}>
-            {item}{["The Club", "Teams", "Match Centre", "Community"].includes(item) && <ChevronDown size={12} />}
+          <Link key={item} to={publicRoutes[i]} onClick={closeMobileMenu}>
+            {item}
+            {["The Club", "Teams", "Match Centre", "Community"].includes(item) && <ChevronDown size={12} />}
           </Link>
         ))}
-        <a className="nav-contact" href="/#contact">Contact</a>
-        <Link className="nav-staff" to="/management/login" onClick={() => setOpen(false)}>Staff portal</Link>
+
+        <a className="nav-contact" href="/#contact" onClick={closeMobileMenu}>Contact</a>
+        {/* Mobile account actions */}
+{user && (
+  <div className="public-mobile-actions">
+    <button
+      type="button"
+      className="public-mobile-settings"
+      onClick={closeMobileMenu}
+    >
+      <Settings size={16} />
+      Settings
+    </button>
+
+    <button
+      type="button"
+      className="public-mobile-logout"
+      disabled={logoutMutation.isPending}
+      onClick={() => logoutMutation.mutate()}
+    >
+      <LogOut size={16} />
+      {logoutMutation.isPending ? "Logging out..." : "Logout"}
+    </button>
+  </div>
+)}
+        <Link className="nav-staff" to="/management/login" onClick={closeMobileMenu}>Staff portal</Link>
+
       </nav>
+
+      {/* Desktop-only profile dropdown */}
       <div className="public-account-actions">
-        {authQuery.isError && <span className="public-account-error" role="alert" title={authQuery.error.message}>Profile unavailable</span>}
+        {authQuery.isError && (
+          <span className="public-account-error" role="alert" title={authQuery.error.message}>
+            Profile unavailable
+          </span>
+        )}
+
         {user ? (
-          <>
-            <div className="profile-popover-wrap">
-              <button
-                className="public-account-button"
-                type="button"
-                aria-label="Profile"
-                aria-expanded={profileOpen}
-                title="Profile"
-                onClick={() => setProfileOpen((current) => !current)}
-              >
-                <UserCircle size={20} />
-              </button>
-              {profileOpen && <div className="profile-popover" role="dialog" aria-label="Profile">
-                <strong>{user.displayName || user.email}</strong>
-                {user.displayName && <span>{user.email}</span>}
-                {user.designation && <span>{user.designation}</span>}
-                <small>{user.role === "PUBLIC" ? "Public account" : `${user.role.toLowerCase()} account`}</small>
-                {logoutMutation.isError && <span className="profile-error" role="alert">{logoutMutation.error.message}</span>}
-              </div>}
-            </div>
+          <div className="profile-popover-wrap">
             <button
-              className="public-account-button"
+              className="public-account-button public-profile-avatar"
               type="button"
-              aria-label="Log out"
-              title="Log out"
-              disabled={logoutMutation.isPending}
-              onClick={() => logoutMutation.mutate()}
+              aria-label="Profile"
+              aria-expanded={profileOpen}
+              title="Profile"
+              onClick={() => setProfileOpen(current => !current)}
             >
-              <LogOut size={18} />
+              {profileInitials}
             </button>
-          </>
+
+            {profileOpen && (
+              <div className="profile-popover" role="dialog" aria-label="Profile">
+                {accountDetails}
+                <div className="public-profile-divider" />
+                <button
+                  type="button"
+                  className="public-profile-settings"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  <Settings size={16} />
+                  Settings
+                </button>
+                <button
+                  type="button"
+                  className="public-profile-logout"
+                  disabled={logoutMutation.isPending}
+                  onClick={() => logoutMutation.mutate()}
+                >
+                  <LogOut size={16} />
+                  {logoutMutation.isPending ? "Logging out..." : "Logout"}
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
-          <Link className="public-account-button" to="/login" aria-label="Profile and sign in" title="Profile and sign in">
+          <Link className="public-account-button" to="/login" aria-label="Sign in" title="Sign in">
             <UserCircle size={20} />
           </Link>
         )}
       </div>
-      <button className="icon-button mobile-menu" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
+
+      <button
+        className="icon-button mobile-menu"
+        type="button"
+        onClick={() => setOpen(current => !current)}
+        aria-label={open ? "Close navigation" : "Open navigation"}
+        aria-expanded={open}
+      >
         {open ? <X /> : <Menu />}
       </button>
     </header>
   );
 }
+
 
 function MatchPanel() {
   return (
@@ -476,7 +591,7 @@ function PublicHome() {
         </div>
       </main>
       <footer className="public-footer" id="contact">
-        <Brand light />
+        <Brand light homeLink />
         <div className="footer-links"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#safeguarding">Safeguarding</a><a href="#accessibility">Accessibility</a></div>
         <div className="socials"><Youtube /><Instagram /><Twitter /><Facebook /></div>
       </footer>
@@ -535,27 +650,83 @@ function Sidebar({ active, setActive, open, setOpen, user }: {
   );
 }
 
-function Topbar({ setOpen, onLogout, logoutPending }: {
+function Topbar({ setOpen, onLogout, logoutPending, user }: {
   setOpen: Dispatch<SetStateAction<boolean>>;
   onLogout: () => void;
   logoutPending: boolean;
+  user: AuthUser;
 }) {
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const initials = (user.displayName || user.email)
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+
   return (
     <header className="admin-topbar">
-      <button className="icon-button sidebar-toggle" onClick={() => setOpen(true)} aria-label="Open navigation"><Menu /></button>
+      <button
+        className="icon-button sidebar-toggle"
+        onClick={() => setOpen(true)}
+        aria-label="Open navigation"
+      >
+        <Menu />
+      </button>
+
       <div className="topbar-spacer" />
-      <button className="icon-button notification" aria-label="Notifications"><Bell size={19} /><i /></button>
+
+      <button
+        className="icon-button notification"
+        type="button"
+        aria-label="Notifications"
+      >
+        <Bell size={19} />
+        <i />
+      </button>
+
       <div className="admin-account-actions">
-        <button
-          className="icon-button account-icon-button"
-          type="button"
-          aria-label="Log out"
-          title="Log out"
-          disabled={logoutPending}
-          onClick={onLogout}
-        >
-          <LogOut size={18} />
-        </button>
+        <div className="admin-profile-wrap">
+          <button
+            className="admin-profile-trigger"
+            type="button"
+            aria-label="Open account menu"
+            aria-expanded={profileOpen}
+            onClick={() => setProfileOpen((current) => !current)}
+          >
+            <span className="avatar">{initials || "U"}</span>
+            <span className="admin-profile-name">
+              <strong>{user.displayName || user.email}</strong>
+              <small>{user.designation || user.role}</small>
+            </span>
+            <ChevronDown size={15} />
+          </button>
+
+          {profileOpen && (
+            <div className="admin-profile-menu" role="menu">
+              <div className="admin-profile-details">
+                <strong>{user.displayName || user.email}</strong>
+                <span>{user.email}</span>
+                {user.designation && <span>{user.designation}</span>}
+                <small>{user.role.replaceAll("_", " ")}</small>
+              </div>
+
+              <div className="admin-profile-divider" />
+
+              <button
+                type="button"
+                role="menuitem"
+                className="admin-profile-logout"
+                disabled={logoutPending}
+                onClick={onLogout}
+              >
+                <LogOut size={16} />
+                {logoutPending ? "Logging out..." : "Log out"}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -1017,7 +1188,12 @@ function AdminApp({ user, onLogout, logoutError, logoutPending }: {
     <div className="admin-app">
       <Sidebar active={active} setActive={(label) => navigate(adminPath(label))} open={menuOpen} setOpen={setMenuOpen} user={user} />
       <div className="admin-main">
-        <Topbar setOpen={setMenuOpen} onLogout={onLogout} logoutPending={logoutPending} />
+        <Topbar
+          setOpen={setMenuOpen}
+          onLogout={onLogout}
+          logoutPending={logoutPending}
+          user={user}
+        />
         <main className="admin-content">
           {logoutError && <p className="field-error" role="alert">{logoutError}</p>}
           {active === "Dashboard" ? <Dashboard user={user} /> : active === "Players" ? <PlayersPage user={user} /> : active === "Academy" ? <AdminAcademyApplicationsPage canReview={canAccess(user, "academy-applications:review")} canDownload={canAccess(user, "academy-applications:documents:download")} /> : active === "Coach Applications" ? <AdminCoachApplicationsPage canReview={canAccess(user, "coach-applications:review")} canDownload={canAccess(user, "coach-applications:documents:download")} /> : active === "Staff" ? <StaffManagementPage /> : active === "Activity Logs" ? <ActivityLogsPage /> : <GenericPage title={active} user={user} />}
