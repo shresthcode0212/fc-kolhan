@@ -38,6 +38,7 @@ assert.equal(aadhaarSchema.safeParse(invalidChecksumNumber).success, false, "Inv
 let applicationRegistrationNumber = "";
 let coachDocumentApplicationRegistrationNumber = "";
 let publicUserId = "";
+let publicPassword = "";
 let staffUserId = "";
 let cookie = "";
 let csrfToken = "";
@@ -109,7 +110,7 @@ try {
       Origin: process.env.FRONTEND_ORIGIN,
       "X-CSRF-Token": csrfToken
     },
-    body: JSON.stringify({ email: userEmail, password: "not-used-again" })
+    body: JSON.stringify({ email: userEmail, password: "not-used-again", portal: "management" })
   });
   assert.equal(loginResponse.status, 401, "Unknown credentials must not create an authenticated session.");
 
@@ -126,7 +127,7 @@ try {
       Origin: process.env.FRONTEND_ORIGIN,
       "X-CSRF-Token": csrfToken
     },
-    body: JSON.stringify({ email: userEmail, password: validPassword })
+    body: JSON.stringify({ email: userEmail, password: validPassword, portal: "management" })
   });
   assert.equal(validLogin.status, 200, `Expected valid smoke-test credentials to sign in: ${await validLogin.clone().text()}`);
   const priorCookie = cookie;
@@ -156,7 +157,7 @@ try {
     body: JSON.stringify({
       displayName: "Smoke Public User",
       email: publicEmail,
-      password: randomBytes(24).toString("base64url")
+      password: (publicPassword = randomBytes(24).toString("base64url"))
     })
   });
   assert.equal(publicSignupResponse.status, 201, `Public signup should succeed: ${await publicSignupResponse.clone().text()}`);
@@ -164,6 +165,26 @@ try {
   publicUserId = publicUser.id;
   assert.equal(publicUser.role, UserRole.PUBLIC);
   assert.deepEqual(publicUser.permissions, []);
+
+  const publicPortalCheckCsrfResponse = await fetch(`${apiUrl}/api/auth/csrf`);
+  const publicPortalCheckCsrf = (await publicPortalCheckCsrfResponse.json()).csrfToken;
+  const publicPortalCheck = await fetch(`${apiUrl}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: cookieFrom(publicPortalCheckCsrfResponse),
+      Origin: process.env.FRONTEND_ORIGIN,
+      "X-CSRF-Token": publicPortalCheckCsrf
+    },
+    body: JSON.stringify({
+      email: publicEmail,
+      password: publicPassword,
+      portal: "management"
+    })
+  });
+  assert.equal(publicPortalCheck.status, 401,
+    "Public accounts must be rejected by the management login portal.");
+
   const publicCookie = cookieFrom(publicSignupResponse);
   for (const path of ["/dashboard", "/players", "/teams", "/academy-applications", "/coach-applications"]) {
     const denied = await fetch(`${apiUrl}/api${path}`, { headers: { Cookie: publicCookie } });
@@ -210,6 +231,25 @@ try {
   const staffManagementResponse = await fetch(`${apiUrl}/api/staff`, { headers: { Cookie: publicCookie } });
   assert.equal(staffManagementResponse.status, 403, "Public users must not provision staff accounts.");
 
+  const staffPortalCheckCsrfResponse = await fetch(`${apiUrl}/api/auth/csrf`);
+  const staffPortalCheckCsrf = (await staffPortalCheckCsrfResponse.json()).csrfToken;
+  const staffPortalCheck = await fetch(`${apiUrl}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: cookieFrom(staffPortalCheckCsrfResponse),
+      Origin: process.env.FRONTEND_ORIGIN,
+      "X-CSRF-Token": staffPortalCheckCsrf
+    },
+    body: JSON.stringify({
+      email: staffEmail,
+      password: createdStaff.temporaryPassword,
+      portal: "public"
+    })
+  });
+  assert.equal(staffPortalCheck.status, 401,
+    "Staff accounts must be rejected by the public login portal.");
+
   const staffCsrfResponse = await fetch(`${apiUrl}/api/auth/csrf`);
   const staffCsrf = (await staffCsrfResponse.json()).csrfToken;
   const staffInitialCookie = cookieFrom(staffCsrfResponse);
@@ -221,7 +261,7 @@ try {
       Origin: process.env.FRONTEND_ORIGIN,
       "X-CSRF-Token": staffCsrf
     },
-    body: JSON.stringify({ email: staffEmail, password: createdStaff.temporaryPassword })
+    body: JSON.stringify({ email: staffEmail, password: createdStaff.temporaryPassword, portal: "management" })
   });
   assert.equal(staffLogin.status, 200, "The temporary staff password should allow initial sign in.");
   const staffCookie = cookieFrom(staffLogin);
@@ -280,7 +320,8 @@ try {
     },
     body: JSON.stringify({
       email: staffEmail,
-      password: resetPasswordData.temporaryPassword
+      password: resetPasswordData.temporaryPassword,
+      portal: "management"
     })
   });
 

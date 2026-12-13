@@ -25,7 +25,8 @@ const getSessionCookieName = () => process.env.NODE_ENV === "production"
 
 const loginSchema = z.object({
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  password: z.string().min(1).max(128)
+  password: z.string().min(1).max(128),
+  portal: z.enum(["public", "management"])
 });
 
 function regenerateSession(request: Request): Promise<void> {
@@ -63,6 +64,15 @@ export class AuthController {
     }
 
     const user = await this.authService.authenticate(parsed.data.email, parsed.data.password);
+
+    const portalRoleMismatch = parsed.data.portal === "public"
+      ? user.role !== "PUBLIC"
+      : user.role === "PUBLIC";
+
+    if (portalRoleMismatch) {
+      throw new UnauthorizedException("Email or password is incorrect.");
+    }
+
     await this.authService.recordActivity(user.id, "auth.login", "user", user.id);
     await this.startSession(request, user);
 

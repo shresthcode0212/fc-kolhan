@@ -84,7 +84,7 @@ button { cursor: pointer; }
 .public-nav .nav-dropdown-menu a { height: auto; padding: 10px 11px; border-radius: 4px; }
 .public-nav .nav-dropdown-menu a:hover, .public-nav .nav-dropdown-menu a:focus-visible { background: rgba(255,255,255,.1); color: white; }
 .public-nav .nav-contact { height: auto; padding: 10px 16px; background: var(--red); border-radius: 6px; }
-.public-nav .nav-staff { height: auto; color: #c9d4ca; font-size: 10px; }
+
 .icon-button { border: 0; color: inherit; background: transparent; display: grid; place-items: center; padding: 7px; }
 .public-account-actions, .admin-account-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .public-account-button { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.28); border-radius: 50%; color: white; background: transparent; }
@@ -870,6 +870,43 @@ td strong { color: #27362b; }
 .auth-links { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; color: #73796f; font-size: 10px; }
 .auth-links a, .auth-card small a { color: var(--forest-3); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 
+/* Management portal password visibility control */
+.management-password-control {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.management-password-control input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+.management-password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--forest-3);
+  cursor: pointer;
+}
+
+.management-password-toggle:hover {
+  color: var(--forest);
+}
+
+.management-password-toggle:focus-visible {
+  outline: 2px solid #91b69a;
+  outline-offset: -3px;
+  border-radius: 5px;
+}
+
 @media (max-width: 1100px) {
   .public-header { padding: 0 22px; gap: 14px; }
   .public-nav { gap: 11px; }
@@ -942,7 +979,6 @@ td strong { color: #27362b; }
 }
   .public-nav .nav-dropdown-menu a { padding: 9px 11px; }
   .public-nav .nav-contact { justify-content: center; margin-top: 8px; }
-  .public-nav .nav-staff { justify-content: center; padding: 10px 4px; }
   .mobile-menu { display: grid; margin-left: auto; }
   .hero { height: 510px; }
   .hero-copy { left: 48px; }
@@ -1053,4 +1089,120 @@ td strong { color: #27362b; }
 }
 
 
+}
+
+
+/* Public authentication actions */
+.public-desktop-auth-links {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.public-desktop-auth-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 5px;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.public-desktop-auth-links a:last-child {
+  border-color: var(--red);
+  background: var(--red);
+}
+
+.public-desktop-auth-links a:hover {
+  background: rgba(255,255,255,.12);
+}
+
+.public-desktop-auth-links a:last-child:hover {
+  background: var(--red-dark);
+}
+
+.public-mobile-auth-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.public-mobile-auth-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border: 1px solid rgba(255,255,255,.45);
+  border-radius: 5px;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.public-mobile-auth-links a:last-child {
+  border-color: var(--red);
+  background: var(--red);
+}
+
+/* Live registration password-strength indicator */
+.password-strength {
+  display: grid;
+  gap: 7px;
+  margin: 2px 0 5px;
+}
+
+.password-strength-heading {
+  display: flex;
+  justify-content: space-between;
+  color: #657064;
+  font-size: 10px;
+}
+
+.password-strength-heading strong {
+  color: var(--forest-3);
+}
+
+.password-strength-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #e8e9e3;
+}
+
+.password-strength-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--forest-3);
+  transition: width .2s ease;
+}
+
+.password-strength-rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #8a8f85;
+  font-size: 9px;
+}
+
+.password-strength-rules li::before {
+  content: "○ ";
+}
+
+.password-strength-rules li.met {
+  color: var(--forest-3);
+}
+
+.password-strength-rules li.met::before {
+  content: "✓ ";
 }

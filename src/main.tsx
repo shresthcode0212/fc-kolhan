@@ -16,11 +16,14 @@ import {
   CalendarDays, MapPin, Clock3, Users, Shield, Trophy, GraduationCap,
   Newspaper, Image, BarChart3, Settings, Bell, UserCircle, Home,
   ClipboardList, Plus, CheckCircle2, CircleAlert, FileText, LogOut,
-  Activity, Filter, MoreHorizontal, Eye, Pencil, Download, Mail,
+  Activity, Filter, MoreHorizontal, Eye, EyeOff, Pencil, Download, Mail,
   Instagram, Youtube, Facebook, Twitter, Play, ArrowLeft, UserRound,
   CalendarCheck, Dumbbell, Handshake, UserCog
 } from "lucide-react";
 import "./styles.css";
+
+const publicAppUrl = (import.meta.env.VITE_PUBLIC_URL ?? "http://localhost:4173").replace(/\/$/, "");
+const managementAppUrl = (import.meta.env.VITE_MANAGEMENT_URL ?? "http://localhost:4174").replace(/\/$/, "");
 
 const ASSETS = {
   hero: "https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1800&q=85",
@@ -138,9 +141,10 @@ function PublicHeader() {
   {user ? (
     accountDetails
   ) : (
-    <Link to="/login" className="public-mobile-signin" onClick={closeMobileMenu}>
-      Sign in
-    </Link>
+    <div className="public-mobile-auth-links">
+      <Link to="/login" onClick={closeMobileMenu}>Login</Link>
+      <Link to="/register" onClick={closeMobileMenu}>Sign up</Link>
+    </div>
   )}
 </div>
         {navItems.map((item, i) => item === "Academy" ? (
@@ -192,8 +196,6 @@ function PublicHeader() {
     </button>
   </div>
 )}
-        <Link className="nav-staff" to="/management/login" onClick={closeMobileMenu}>Staff portal</Link>
-
       </nav>
 
       {/* Desktop-only profile dropdown */}
@@ -242,9 +244,10 @@ function PublicHeader() {
             )}
           </div>
         ) : (
-          <Link className="public-account-button" to="/login" aria-label="Sign in" title="Sign in">
-            <UserCircle size={20} />
-          </Link>
+          <div className="public-desktop-auth-links">
+            <Link to="/login">Login</Link>
+            <Link to="/register">Sign up</Link>
+          </div>
         )}
       </div>
 
@@ -1222,17 +1225,43 @@ const registrationSchema = z.object({
 function LoginPage({ management = false }: { management?: boolean }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [showManagementPassword, setShowManagementPassword] = useState(false);
+  const [showPublicPassword, setShowPublicPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<z.input<typeof loginSchema>>({
     resolver: zodResolver(loginSchema)
   });
   const mutation = useMutation({
     mutationFn: (credentials: z.output<typeof loginSchema>) => apiRequest<AuthUser>("/auth/login", {
       method: "POST",
-      body: JSON.stringify(credentials)
+      body: JSON.stringify({
+        ...credentials,
+        portal: management ? "management" : "public"
+      })
     }),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      if ((management && user.role === "PUBLIC") ||
+          (!management && user.role !== "PUBLIC")) {
+        try {
+          await apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" });
+        } finally {
+          queryClient.clear();
+          setAccessError(
+            management
+              ? "Public accounts cannot access the management portal. Please use your staff account."
+              : "Staff accounts must sign in through the management portal."
+          );
+        }
+        return;
+      }
+
       queryClient.setQueryData(authQueryKey, user);
-      navigate(user.role === "PUBLIC" ? "/" : "/admin", { replace: true });
+
+      if (management) {
+        window.location.assign("/admin");
+      } else {
+        navigate("/", { replace: true });
+      }
     }
   });
 
@@ -1245,15 +1274,60 @@ function LoginPage({ management = false }: { management?: boolean }) {
         <form onSubmit={handleSubmit((credentials) => mutation.mutate(credentials))} noValidate>
           <label>Email<input {...register("email")} type="email" autoComplete="username" aria-invalid={Boolean(errors.email)} /></label>
           {errors.email && <span className="field-error">{errors.email.message}</span>}
-          <label>Password<input {...register("password")} type="password" autoComplete="current-password" aria-invalid={Boolean(errors.password)} /></label>
+          {management ? (
+            <label className="management-password-label">
+              Password
+              <span className="management-password-control">
+                <input
+                  {...register("password")}
+                  type={showManagementPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(errors.password)}
+                />
+                <button
+                  type="button"
+                  className="management-password-toggle"
+                  onClick={() => setShowManagementPassword((visible) => !visible)}
+                  aria-label={showManagementPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showManagementPassword}
+                >
+                  {showManagementPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </span>
+            </label>
+          ) : (
+            <label className="management-password-label">
+              Password
+              <span className="management-password-control">
+                <input
+                  {...register("password")}
+                  type={showPublicPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(errors.password)}
+                />
+                <button
+                  type="button"
+                  className="management-password-toggle"
+                  onClick={() => setShowPublicPassword(visible => !visible)}
+                  aria-label={showPublicPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPublicPassword}
+                >
+                  {showPublicPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </span>
+            </label>
+          )}
           {errors.password && <span className="field-error">{errors.password.message}</span>}
+          {accessError && <p className="field-error" role="alert">{accessError}</p>}
           {mutation.isError && <p className="field-error" role="alert">{mutation.error.message}</p>}
           <button className="button button-green" disabled={mutation.isPending}>{mutation.isPending ? "Signing in..." : "Sign in"}</button>
         </form>
         {management ? (
-          <small>Staff accounts are provisioned by a club administrator. <Link to="/login">Public account sign in</Link></small>
+          <small>Staff accounts are provisioned by a club administrator.</small>
         ) : (
-          <div className="auth-links"><span>New to FC Kolhan? <Link to="/register">Create an account</Link></span><Link to="/management/login">Management portal sign in</Link></div>
+          <div className="auth-links">
+            <span>New to FC Kolhan? <Link to="/register">Create an account</Link></span>
+          </div>
         )}
       </section>
     </main>
@@ -1263,9 +1337,25 @@ function LoginPage({ management = false }: { management?: boolean }) {
 function RegisterPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { register, handleSubmit, formState: { errors } } = useForm<z.input<typeof registrationSchema>>({
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof registrationSchema>>({
     resolver: zodResolver(registrationSchema)
   });
+
+  const passwordValue = watch("password", "");
+  const passwordChecks = [
+    passwordValue.length >= 12,
+    /[a-z]/.test(passwordValue) && /[A-Z]/.test(passwordValue),
+    /[0-9]/.test(passwordValue),
+    /[^A-Za-z0-9]/.test(passwordValue)
+  ];
+  const passwordStrength = passwordChecks.filter(Boolean).length;
+  const passwordStrengthLabel = passwordValue.length === 0
+    ? "Not entered"
+    : passwordStrength <= 1 ? "Weak"
+    : passwordStrength <= 2 ? "Fair"
+    : passwordStrength === 3 ? "Good" : "Strong";
   const mutation = useMutation({
     mutationFn: (values: z.output<typeof registrationSchema>) => apiRequest<AuthUser>("/auth/register", {
       method: "POST",
@@ -1287,14 +1377,76 @@ function RegisterPage() {
           {errors.displayName && <span className="field-error">{errors.displayName.message}</span>}
           <label>Email<input {...register("email")} type="email" autoComplete="email" aria-invalid={Boolean(errors.email)} /></label>
           {errors.email && <span className="field-error">{errors.email.message}</span>}
-          <label>Password<input {...register("password")} type="password" autoComplete="new-password" aria-invalid={Boolean(errors.password)} /></label>
+          <label className="management-password-label">
+            Password
+            <span className="management-password-control">
+              <input
+                {...register("password")}
+                type={showRegisterPassword ? "text" : "password"}
+                autoComplete="new-password"
+                aria-invalid={Boolean(errors.password)}
+              />
+              <button
+                type="button"
+                className="management-password-toggle"
+                onClick={() => setShowRegisterPassword(visible => !visible)}
+                aria-label={showRegisterPassword ? "Hide password" : "Show password"}
+                aria-pressed={showRegisterPassword}
+              >
+                {showRegisterPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+          </label>
+          <div className="password-strength" aria-live="polite">
+            <div className="password-strength-heading">
+              <span>Password strength</span>
+              <strong>{passwordStrengthLabel}</strong>
+            </div>
+            <div
+              className="password-strength-track"
+              role="progressbar"
+              aria-label="Password strength"
+              aria-valuemin={0}
+              aria-valuemax={4}
+              aria-valuenow={passwordStrength}
+            >
+              <span style={{ width: `${passwordStrength * 25}%` }} />
+            </div>
+            <ul className="password-strength-rules">
+              <li className={passwordChecks[0] ? "met" : ""}>At least 12 characters</li>
+              <li className={passwordChecks[1] ? "met" : ""}>Uppercase and lowercase letters</li>
+              <li className={passwordChecks[2] ? "met" : ""}>At least one number</li>
+              <li className={passwordChecks[3] ? "met" : ""}>At least one special character</li>
+            </ul>
+          </div>
           {errors.password && <span className="field-error">{errors.password.message}</span>}
-          <label>Confirm password<input {...register("confirmPassword")} type="password" autoComplete="new-password" aria-invalid={Boolean(errors.confirmPassword)} /></label>
+          <label className="management-password-label">
+            Confirm password
+            <span className="management-password-control">
+              <input
+                {...register("confirmPassword")}
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                aria-invalid={Boolean(errors.confirmPassword)}
+              />
+              <button
+                type="button"
+                className="management-password-toggle"
+                onClick={() => setShowConfirmPassword(visible => !visible)}
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                aria-pressed={showConfirmPassword}
+              >
+                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+          </label>
           {errors.confirmPassword && <span className="field-error">{errors.confirmPassword.message}</span>}
           {mutation.isError && <p className="field-error" role="alert">{mutation.error.message}</p>}
           <button className="button button-green" disabled={mutation.isPending}>{mutation.isPending ? "Creating account..." : "Create account"}</button>
         </form>
-        <div className="auth-links"><span>Already registered? <Link to="/login">Sign in</Link></span><Link to="/management/login">Management portal</Link></div>
+        <div className="auth-links">
+          <span>Already registered? <Link to="/login">Sign in</Link></span>
+        </div>
       </section>
     </main>
   );
@@ -1373,7 +1525,17 @@ function AuthGate() {
     );
   }
   if (!authQuery.data) return <LoginPage management />;
-  if (authQuery.data.role === "PUBLIC") return <Navigate to="/" replace />;
+  if (authQuery.data.role === "PUBLIC") {
+    return (
+      <main className="auth-page">
+        <section className="auth-card">
+          <h1>Management access restricted</h1>
+          <p>Your account is a public account. Only authorized FC Kolhan staff can access this portal.</p>
+          <a className="button button-green" href={publicAppUrl}>Go to public website</a>
+        </section>
+      </main>
+    );
+  }
   if (authQuery.data.mustChangePassword) return <ChangePasswordPage user={authQuery.data} />;
 
   return (
@@ -1386,9 +1548,8 @@ function AuthGate() {
   );
 }
 
-function App() {
+export function PublicApp() {
   const location = useLocation();
-  const isAdmin = location.pathname.startsWith("/admin");
   const publicPage = location.pathname.slice(1).replaceAll("-", " ");
   const pageTitle = publicPage ? publicPage.replace(/\b\w/g, (letter) => letter.toUpperCase()) : "";
   const pageDescriptions: Record<string, string> = {
@@ -1404,7 +1565,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      {isAdmin ? <AuthGate /> : location.pathname === "/management/login" ? <LoginPage management /> : location.pathname === "/login" ? <LoginPage /> : location.pathname === "/register" ? <RegisterPage /> : isKnownPage && location.pathname !== "/" ? (
+      {location.pathname === "/login" ? <LoginPage /> : location.pathname === "/register" ? <RegisterPage /> : isKnownPage && location.pathname !== "/" ? (
         <div className="public-site">
           <PublicHeader />
           {location.pathname === "/teams" ? (
@@ -1430,12 +1591,12 @@ function App() {
   );
 }
 
-const queryClient = new QueryClient();
+export function ManagementApp() {
+  return (
+    <div className="app-shell">
+      <AuthGate />
+    </div>
+  );
+}
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter><App /></BrowserRouter>
-    </QueryClientProvider>
-  </React.StrictMode>
-);
+export const queryClient = new QueryClient();

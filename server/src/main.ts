@@ -18,6 +18,7 @@ const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   FRONTEND_ORIGIN: z.string().url(),
+  MANAGEMENT_ORIGIN: z.string().url().optional(),
   DATABASE_URL: z.string().url(),
   SESSION_SECRET: z.string().min(32),
   APPLICATION_DATA_ENCRYPTION_KEY: z.string().regex(/^[a-f\d]{64}$/i)
@@ -33,8 +34,16 @@ async function bootstrap(): Promise<void> {
   const cookieName = production ? "__Host-fc_kolhan.sid" : "fc_kolhan.sid";
 
   app.setGlobalPrefix("api");
+  const allowedOrigins = [
+    environment.FRONTEND_ORIGIN,
+    ...(environment.MANAGEMENT_ORIGIN ? [environment.MANAGEMENT_ORIGIN] : []),
+    ...(!production
+      ? ["http://localhost:4173", "http://localhost:4174"]
+      : [])
+  ];
+
   app.enableCors({
-    origin: environment.FRONTEND_ORIGIN,
+    origin: allowedOrigins,
     credentials: true,
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "X-CSRF-Token"]

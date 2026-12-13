@@ -11,7 +11,13 @@
     "db:seed": "npm --prefix server run prisma:seed",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:public": "vite build --config vite.public.config.ts",
+    "build:management": "vite build --config vite.management.config.ts",
+    "build:all": "npm run build:public && npm run build:management",
+    "dev:public": "vite --config vite.public.config.ts",
+    "dev:management": "vite --config vite.management.config.ts",
+    "build:vercel": "vite build --config vite.production.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.13",
