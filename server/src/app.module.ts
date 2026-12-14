@@ -20,9 +20,32 @@ import { StaffController } from "./staff/staff.controller.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { NotificationOutboxService } from "./notifications/notification-outbox.service.js";
 import { NotificationOutboxWorker } from "./notifications/notification-outbox.worker.js";
+import { AccountController } from "./account.controller.js";
+import { AccountService } from "./account.service.js";
 
 @Module({
-  controllers: [AuthController, StaffController, DashboardController, HealthController, PlayersController, TeamsController, PublicTeamsController, AcademyApplicationsController, CoachApplicationsController],
-  providers: [PrismaService, AuthService, AuthGuard, RolesGuard, PermissionsGuard, PasswordChangeGuard, SessionPoolService, AcademyApplicationsService, CoachApplicationsService, ApplicationDataCipher, NotificationOutboxService, NotificationOutboxWorker]
+  controllers: [AccountController,
+    AuthController,
+    StaffController,
+    DashboardController,
+    HealthController,
+    PlayersController,
+    TeamsController,
+    PublicTeamsController,
+    AcademyApplicationsController,
+    CoachApplicationsController],
+  providers: [PrismaService,
+    AccountService,
+    AuthService,
+    AuthGuard,
+    RolesGuard,
+    PermissionsGuard,
+    PasswordChangeGuard,
+    SessionPoolService,
+    AcademyApplicationsService,
+    CoachApplicationsService,
+    ApplicationDataCipher,
+    NotificationOutboxService,
+    NotificationOutboxWorker]
 })
 export class AppModule {}

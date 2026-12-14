@@ -10,6 +10,7 @@ export interface AuthenticatedUser {
   role: UserRole;
   displayName: string | null;
   designation: string | null;
+  profileImageUrl: string | null;
   permissions: string[];
   mustChangePassword: boolean;
   sessionVersion: number;
@@ -44,6 +45,7 @@ export class AuthService implements OnModuleInit {
       displayName: true,
       designation: true,
       permissions: true,
+      profileImageUrl: true,
       mustChangePassword: true,
       sessionVersion: true
     }
@@ -160,6 +162,7 @@ return {
   permissions: string[];
   mustChangePassword: boolean;
   sessionVersion: number;
+  profileImageUrl: string | null;
 }): AuthenticatedUser {
   return {
     id: user.id,
@@ -168,8 +171,10 @@ return {
     displayName: user.displayName,
     designation: user.designation,
     permissions: user.permissions,
+    profileImageUrl: user.profileImageUrl,
     mustChangePassword: user.mustChangePassword,
     sessionVersion: user.sessionVersion
+
   };
 }
 }

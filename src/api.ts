@@ -14,6 +14,7 @@ export interface AuthUser {
   role: "ADMIN" | "MANAGER" | "VIEWER" | "PUBLIC";
   displayName: string | null;
   designation: string | null;
+  profileImageUrl: string | null;
   permissions: string[];
   mustChangePassword: boolean;
 }

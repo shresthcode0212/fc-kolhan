@@ -9,6 +9,7 @@ declare global {
         role: UserRole;
         displayName: string | null;
         designation: string | null;
+        profileImageUrl: string | null;
         permissions: string[];
         mustChangePassword: boolean;
       };

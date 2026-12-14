@@ -9,6 +9,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { LucideIcon } from "lucide-react";
 import { apiRequest, ApiError } from "./api";
 import type { AuthUser, Player, SeniorTeam, Team } from "./api";
+import { AccountSettingsPage } from "./account-settings";
 import { AdminAcademyApplicationsPage, PublicAcademyApplicationPage } from "./academy-applications";
 import { AdminCoachApplicationsPage, PublicCoachApplicationPage } from "./coach-applications";
 import {
@@ -36,6 +37,14 @@ const ASSETS = {
 const navItems = ["Home", "The Club", "Teams", "Match Centre", "News", "Academy", "Community", "Partners"];
 const publicRoutes = ["/", "/club", "/teams", "/matches", "/news", "/academy", "/community", "/partners", "/academy/apply", "/academy/coach-apply"];
 const authQueryKey = ["auth", "me"];
+
+function safePublicReturnTo(value: string | null): string {
+  return value && value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/admin")
+    ? value
+    : "/";
+}
 const playersQueryKey = ["players"];
 const teamsQueryKey = ["teams"];
 
@@ -80,6 +89,7 @@ function PublicHeader() {
   const [open, setOpen] = useState(false);
   const [academyOpen, setAcademyOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const authQuery = useQuery<AuthUser | null>({
@@ -179,7 +189,10 @@ function PublicHeader() {
     <button
       type="button"
       className="public-mobile-settings"
-      onClick={closeMobileMenu}
+      onClick={() => {
+       closeMobileMenu();
+       navigate("/account/settings");
+}}
     >
       <Settings size={16} />
       Settings
@@ -216,7 +229,11 @@ function PublicHeader() {
               title="Profile"
               onClick={() => setProfileOpen(current => !current)}
             >
-              {profileInitials}
+              {user.profileImageUrl ? (
+                 <img src={user.profileImageUrl} alt="" />
+                 ) : (
+                 profileInitials
+                 )}
             </button>
 
             {profileOpen && (
@@ -226,7 +243,10 @@ function PublicHeader() {
                 <button
                   type="button"
                   className="public-profile-settings"
-                  onClick={() => setProfileOpen(false)}
+                  onClick={() => {
+                     setProfileOpen(false);
+                     navigate("/account/settings");
+}}
                 >
                   <Settings size={16} />
                   Settings
@@ -660,7 +680,7 @@ function Topbar({ setOpen, onLogout, logoutPending, user }: {
   user: AuthUser;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
-
+  const navigate = useNavigate();
   const initials = (user.displayName || user.email)
     .split(/[\s@.]+/)
     .filter(Boolean)
@@ -698,7 +718,13 @@ function Topbar({ setOpen, onLogout, logoutPending, user }: {
             aria-expanded={profileOpen}
             onClick={() => setProfileOpen((current) => !current)}
           >
-            <span className="avatar">{initials || "U"}</span>
+            <span className="avatar">
+                 {user.profileImageUrl ? (
+                  <img src={user.profileImageUrl} alt="" />
+                   ) : (
+                   initials || "U"
+                   )}
+            </span>
             <span className="admin-profile-name">
               <strong>{user.displayName || user.email}</strong>
               <small>{user.designation || user.role}</small>
@@ -716,6 +742,21 @@ function Topbar({ setOpen, onLogout, logoutPending, user }: {
               </div>
 
               <div className="admin-profile-divider" />
+
+              <button
+  type="button"
+  role="menuitem"
+  className="admin-profile-settings"
+  onClick={() => {
+    setProfileOpen(false);
+    navigate("/admin/account-settings");
+  }}
+>
+  <Settings size={16} />
+  Settings
+</button>
+
+<div className="admin-profile-divider" />
 
               <button
                 type="button"
@@ -1182,10 +1223,13 @@ function AdminApp({ user, onLogout, logoutError, logoutPending }: {
   const activeItem = sideItems.find(({ label, permission }) =>
     location.pathname === adminPath(label) && canSeeNavigationItem(user, label, permission)
   );
-  const active = activeItem?.label || "Dashboard";
+  const isAccountSettings = location.pathname === "/admin/account-settings";
+  const active = isAccountSettings ? "Account Settings" : activeItem?.label || "Dashboard";
   useEffect(() => {
-    if (!activeItem && fallbackPath) navigate(fallbackPath, { replace: true });
-  }, [activeItem, fallbackPath, location.pathname, navigate]);
+    if (!isAccountSettings && !activeItem && fallbackPath) {
+      navigate(fallbackPath, { replace: true });
+    }
+  }, [activeItem, fallbackPath, isAccountSettings, location.pathname, navigate]);
 
   return (
     <div className="admin-app">
@@ -1199,7 +1243,7 @@ function AdminApp({ user, onLogout, logoutError, logoutPending }: {
         />
         <main className="admin-content">
           {logoutError && <p className="field-error" role="alert">{logoutError}</p>}
-          {active === "Dashboard" ? <Dashboard user={user} /> : active === "Players" ? <PlayersPage user={user} /> : active === "Academy" ? <AdminAcademyApplicationsPage canReview={canAccess(user, "academy-applications:review")} canDownload={canAccess(user, "academy-applications:documents:download")} /> : active === "Coach Applications" ? <AdminCoachApplicationsPage canReview={canAccess(user, "coach-applications:review")} canDownload={canAccess(user, "coach-applications:documents:download")} /> : active === "Staff" ? <StaffManagementPage /> : active === "Activity Logs" ? <ActivityLogsPage /> : <GenericPage title={active} user={user} />}
+          {isAccountSettings ? <AccountSettingsPage user={user} management /> : active === "Dashboard" ? <Dashboard user={user} /> : active === "Players" ? <PlayersPage user={user} /> : active === "Academy" ? <AdminAcademyApplicationsPage canReview={canAccess(user, "academy-applications:review")} canDownload={canAccess(user, "academy-applications:documents:download")} /> : active === "Coach Applications" ? <AdminCoachApplicationsPage canReview={canAccess(user, "coach-applications:review")} canDownload={canAccess(user, "coach-applications:documents:download")} /> : active === "Staff" ? <StaffManagementPage /> : active === "Activity Logs" ? <ActivityLogsPage /> : <GenericPage title={active} user={user} />}
         </main>
         <footer className="admin-footer"><span>© 2025 FC Kolhan · Management Portal</span><span>Secure club workspace</span></footer>
       </div>
@@ -1225,6 +1269,8 @@ const registrationSchema = z.object({
 function LoginPage({ management = false }: { management?: boolean }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = safePublicReturnTo(searchParams.get("returnTo"));
   const [accessError, setAccessError] = useState<string | null>(null);
   const [showManagementPassword, setShowManagementPassword] = useState(false);
   const [showPublicPassword, setShowPublicPassword] = useState(false);
@@ -1260,7 +1306,7 @@ function LoginPage({ management = false }: { management?: boolean }) {
       if (management) {
         window.location.assign("/admin");
       } else {
-        navigate("/", { replace: true });
+        navigate(returnTo, { replace: true });
       }
     }
   });
@@ -1326,7 +1372,7 @@ function LoginPage({ management = false }: { management?: boolean }) {
           <small>Staff accounts are provisioned by a club administrator.</small>
         ) : (
           <div className="auth-links">
-            <span>New to FC Kolhan? <Link to="/register">Create an account</Link></span>
+            <span>New to FC Kolhan? <Link to={returnTo === "/" ? "/register" : `/register?returnTo=${encodeURIComponent(returnTo)}`}>Create an account</Link></span>
           </div>
         )}
       </section>
@@ -1337,6 +1383,8 @@ function LoginPage({ management = false }: { management?: boolean }) {
 function RegisterPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = safePublicReturnTo(searchParams.get("returnTo"));
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<z.input<typeof registrationSchema>>({
@@ -1363,7 +1411,7 @@ function RegisterPage() {
     }),
     onSuccess: (user) => {
       queryClient.setQueryData(authQueryKey, user);
-      navigate("/", { replace: true });
+      navigate(returnTo, { replace: true });
     }
   });
   return (
@@ -1445,7 +1493,7 @@ function RegisterPage() {
           <button className="button button-green" disabled={mutation.isPending}>{mutation.isPending ? "Creating account..." : "Create account"}</button>
         </form>
         <div className="auth-links">
-          <span>Already registered? <Link to="/login">Sign in</Link></span>
+          <span>Already registered? <Link to={returnTo === "/" ? "/login" : `/login?returnTo=${encodeURIComponent(returnTo)}`}>Sign in</Link></span>
         </div>
       </section>
     </main>
@@ -1548,6 +1596,50 @@ function AuthGate() {
   );
 }
 
+function PublicAccountSettingsRoute() {
+  const authQuery = useQuery<AuthUser | null>({
+    queryKey: authQueryKey,
+    queryFn: getCurrentUser,
+    retry: false
+  });
+
+  if (authQuery.isPending) {
+    return <main className="auth-page"><p>Checking your account...</p></main>;
+  }
+
+  if (authQuery.isError) {
+    return (
+      <main className="auth-page">
+        <section className="auth-card">
+          <h1>Account settings unavailable</h1>
+          <p className="field-error" role="alert">{authQuery.error.message}</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!authQuery.data) {
+    return <Navigate to="/login?returnTo=%2Faccount%2Fsettings" replace />;
+  }
+
+  if (authQuery.data.role !== "PUBLIC") {
+    return <Navigate to={`${managementAppUrl}/admin/account-settings`} replace />;
+  }
+
+  return (
+    <div className="public-site">
+      <PublicHeader />
+      <main className="public-page">
+        <AccountSettingsPage user={authQuery.data} />
+      </main>
+      <footer className="public-footer">
+        <Brand light />
+        <span>© 2025 FC Kolhan · One club. One community.</span>
+      </footer>
+    </div>
+  );
+}
+
 export function PublicApp() {
   const location = useLocation();
   const publicPage = location.pathname.slice(1).replaceAll("-", " ");
@@ -1565,7 +1657,7 @@ export function PublicApp() {
 
   return (
     <div className="app-shell">
-      {location.pathname === "/login" ? <LoginPage /> : location.pathname === "/register" ? <RegisterPage /> : isKnownPage && location.pathname !== "/" ? (
+      {location.pathname === "/login" ? <LoginPage /> : location.pathname === "/register" ? <RegisterPage /> : location.pathname === "/account/settings" ? <PublicAccountSettingsRoute /> : isKnownPage && location.pathname !== "/" ? (
         <div className="public-site">
           <PublicHeader />
           {location.pathname === "/teams" ? (
